@@ -19,8 +19,6 @@ jobs:
           python-version: "3.12"
       - run: pip install numpy scipy
       - name: Fetch results and news, rebuild the page
-        env:
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
         run: python scripts/update.py
       - name: Save and publish
         env:
