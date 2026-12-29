@@ -1,3 +1,4 @@
+"""Accuracy test, run by hand when the model changes. Writes backtest.json."""
 from model import *
 A={l:load(l) for l in L}
 for l,(m,f) in A.items():
@@ -16,4 +17,8 @@ p=al[:,:3].max(1);hit=al[:,:3].argmax(1)==al[:,3]
 cal=[]
 for lo,hi in((.33,.4),(.4,.5),(.5,.6),(.6,.7),(.7,1)):
     q=(p>=lo)&(p<hi);cal.append([lo,hi,int(q.sum()),float(p[q].mean()),float(hit[q].mean())]);print(cal[-1])
-import pickle;pickle.dump((hl,k,res,tot,cal),open('bt.pkl','wb'))
+import json
+r=lambda x:round(float(x),4)
+o={'all':dict(n=tot['n'],acc=r(tot['acc']),home=r(tot['home']),exact=r(tot['exact']),cal=[[c[0],c[1],c[2],r(c[3]),r(c[4])] for c in cal])}
+for l,q in L.items():o[l]=[res[q]['n'],r(res[q]['acc']),r(res[q]['home']),r(res[q]['exact'])]
+json.dump(o,open('backtest.json','w'))
