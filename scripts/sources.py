@@ -1,6 +1,7 @@
 """Free sources of match results, combined into one list per league.
 openfootball (public domain): fixtures and results. datasets/football-datasets (PDDL): dated results for five leagues.
-Wikipedia (CC BY-SA 4.0): results tables for every league, without dates. API-Football: the last few days."""
+Wikipedia (CC BY-SA 4.0): results tables for every league, without dates.
+oladeeayo/open-matchday: fixture dates for Indonesia and Thailand. olbauday/FPL-Core-Insights: Premier League injury news."""
 import csv,io,json,os,re,time,unicodedata,urllib.parse,urllib.request,datetime as D
 from model import L,ft,day
 SEASON='2026-27';SEASONS=('2024-25','2025-26','2026-27')
@@ -8,6 +9,8 @@ NEW={'wsl':"Women's Super League",'ligaf':'Liga F','fbl':'Frauen-Bundesliga','id
 WIKI={'de':'Bundesliga','en':'Premier League','es':'La Liga','it':'Serie A','fr':'Ligue 1','nl':'Eredivisie','pt':'Primeira Liga','wsl':"Women's Super League",'ligaf':'Liga F','fbl':'Frauen-Bundesliga','idn':'Super League (Indonesia)','tha':'Thai League 1','mys':'Malaysia Super League','vnm':'V.League 1'}
 RENAMED={('idn','2024-25'):'Liga 1 (Indonesia)'}
 DATASET={'en':'premier-league','es':'la-liga','it':'serie-a','de':'bundesliga','fr':'ligue-1'}
+FIXTURES={'idn':'IDN_1_liga-1','tha':'THA_1_thai-league-1'}
+FPL='https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/main/data/2026-2027/'
 UA='football-score-simulator/1.0 (https://github.com/KinanKaryadi/football-score-simulator)'
 def raw(url,h={}):
     for n in range(3):
@@ -18,9 +21,11 @@ def raw(url,h={}):
             time.sleep(5)
 ALIAS={'Wolves':'Wolverhampton Wanderers FC','Inter':'FC Internazionale Milano','Inter Milan':'FC Internazionale Milano','Milan':'AC Milan','Lyon':'Olympique Lyonnais','Marseille':'Olympique de Marseille','Rennes':'Stade Rennais FC 1901','Brest':'Stade Brestois 29',
  'Benfica':'Sport Lisboa e Benfica','Sporting CP':'Sporting Clube de Portugal','SC Braga':'Sporting Clube de Braga','Braga':'Sporting Clube de Braga','Vitória SC':'Vitória Guimarães','Guimaraes':'Vitória Guimarães','Waalwijk':'RKC Waalwijk',
- 'PSV Eindhoven':'PSV','NEC Nijmegen':'NEC','AZ Alkmaar':'AZ','Union Berlin':'1. FC Union Berlin','1899 Hoffenheim':'TSG 1899 Hoffenheim','Manchester City':'Manchester City FC','Manchester United':'Manchester United FC','Man City':'Manchester City FC','Man United':'Manchester United FC',"Nott'm Forest":'Nottingham Forest FC',
+ 'PSV Eindhoven':'PSV','NEC Nijmegen':'NEC','AZ Alkmaar':'AZ','Union Berlin':'1. FC Union Berlin','1899 Hoffenheim':'TSG 1899 Hoffenheim','Manchester City':'Manchester City FC','Manchester United':'Manchester United FC','Man City':'Manchester City FC','Man United':'Manchester United FC','Man Utd':'Manchester United FC','Spurs':'Tottenham Hotspur FC',"Nott'm Forest":'Nottingham Forest FC',
  'Paris Saint Germain':'Paris Saint-Germain FC','Paris Saint-Germain':'Paris Saint-Germain FC','Paris SG':'Paris Saint-Germain FC','Atletico Madrid':'Club Atlético de Madrid','Atlético Madrid':'Club Atlético de Madrid','Ath Madrid':'Club Atlético de Madrid','Ath Bilbao':'Athletic Club','Athletic Bilbao':'Athletic Club','Real Madrid':'Real Madrid CF','Real Sociedad':'Real Sociedad de Fútbol','Sociedad':'Real Sociedad de Fútbol',
  'Espanol':'RCD Espanyol de Barcelona','Barcelona':'FC Barcelona','Celta':'RC Celta de Vigo','Vallecano':'Rayo Vallecano de Madrid','Santander':'Real Racing Club de Santander','Bayern Munich':'FC Bayern München','Ein Frankfurt':'Eintracht Frankfurt',"M'gladbach":'Borussia Mönchengladbach','Hamburg':'Hamburger SV','FC Koln':'1. FC Köln','Dortmund':'Borussia Dortmund','Leverkusen':'Bayer 04 Leverkusen'}
+# Same club under two names across seasons
+SAME={'Bhayangkara Presisi':'Bhayangkara Lampung'}
 STOP=set('fc f c afc cf sc sv cd ca ac as us ud rc rcd ss ssc acf cfc ogc aj gd cs vfb vfl tsg bc club de do da la le calcio w women femenino fem 1 04 05 07 1909 1907 1910 1913 1846 1848 1901 1899 65 1963 29 osc hsc sco'.split())
 def tok(s):
     s=unicodedata.normalize('NFKD',s.replace('đ','d').replace('Đ','D')).encode('ascii','ignore').decode().lower();t=re.findall(r'[a-z0-9]+',s)
@@ -79,6 +84,10 @@ def fetch_files():
             p=f'data/{s}_{l}.1.json'
             if s==SEASON or not os.path.exists(p):open(p,'w').write(raw(f'https://raw.githubusercontent.com/openfootball/football.json/master/{s}/{l}.1.json'))
     for l,n in DATASET.items():open(f'data/ds_{l}.csv','w').write(raw(f'https://raw.githubusercontent.com/datasets/football-datasets/main/datasets/{n}/season-2627.csv'))
+    # Optional extras: a failure here must not stop the update
+    for p,u in [(f'fx_{l}.csv',f'https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/{n}/fixtures_2627.csv') for l,n in FIXTURES.items()]+[('fpl_'+f,FPL+f) for f in('playerstats.csv','players.csv','teams.csv')]:
+        try:open('data/'+p,'w').write(raw(u))
+        except OSError as e:print('::warning::not read:',u,e)
 def main_league(l,st,today):
     """Matches (day,home,away,season,goals,goals), clubs, and fixtures still to play."""
     ms=[];fx={}
@@ -115,17 +124,15 @@ def new_league(l,st,today):
     T=sorted(set(cur['n'].values()));ms=[];have=set()
     for s,v in w.items():
         d=day(MID[s]) if s!=SEASON else(day('2026-09-01')+today.toordinal())//2
-        nm=v['n'] if s==SEASON else {c:(n if n in T else next((t for t in [match(n,T,True)] if t and len(tok(n)&tok(t))/len(tok(n)|tok(t))>=.5),n)) for c,n in v['n'].items()}
+        nm=v['n'] if s==SEASON else {c:(n if n in T else SAME[n] if SAME.get(n) in T else next((t for t in [match(n,T,True)] if t and len(tok(n)&tok(t))/len(tok(n)|tok(t))>=.5),n)) for c,n in v['n'].items()}
         for k,g in v['m'].items():
             h,a=(nm.get(c) for c in k.split('_',1))
             if h and a and h!=a:
                 ms.append((d,h,a,s)+tuple(g))
                 if s==SEASON:have.add((h,a))
     fx={}
-    for k,d in st['dates'].items():
-        s,h,a=k.split('|')
-        if s==l and h in T and a in T and(h,a) not in have:
-            r=st['results'].get(k)
-            if r:ms.append((day(r[0]),h,a,SEASON,r[1],r[2]))
-            else:fx[h,a]=[d,'','Next matches']
+    if os.path.exists(f'data/fx_{l}.csv'):
+        for r in csv.DictReader(open(f'data/fx_{l}.csv')):
+            h,a=match(r['home'],T),match(r['away'],T)
+            if h and a and h!=a and(h,a) not in have:fx[h,a]=[r['date'],'',str(r['gw'])]
     return sorted(ms),T,fx
