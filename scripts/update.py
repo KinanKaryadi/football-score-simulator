@@ -1,60 +1,31 @@
-"""Daily update: fetch free results and injury news, refit the ratings, rebuild ../index.html.
-Needs numpy and scipy. API_FOOTBALL_KEY is read from the environment; without it only openfootball is used."""
-import json,os,re,time,unicodedata,datetime as D,urllib.request,math,sys
+"""Twice-daily update: combine free results, fetch injury news, refit the ratings, rebuild ../index.html.
+Needs numpy and scipy. Without API_FOOTBALL_KEY everything still works except injury news and the newest results."""
+import json,os,sys,time,math,datetime as D
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from model import *
-SEASON='2026-27';HL,K=500,10
-API={78:'de',39:'en',140:'es',135:'it',61:'fr',88:'nl',94:'pt'}
-OTHER={44:"Women's Super League",142:'Liga F',82:'Frauen-Bundesliga',274:'Indonesia Super League',296:'Thai League 1',278:'Malaysia Super League',340:'V.League 1'}
+from sources import *
+HL,K=500,10
+API={78:'de',39:'en',140:'es',135:'it',61:'fr',88:'nl',94:'pt',44:'wsl',142:'ligaf',82:'fbl',274:'idn',296:'tha',278:'mys',340:'vnm'}
+NOINJ={'pt',*NEW}
 KEY=os.environ.get('API_FOOTBALL_KEY','').strip()
 now=D.datetime.now(D.timezone.utc);today=now.date()
 state=json.load(open('state.json')) if os.path.exists('state.json') else {}
-for k in('results','dates','news','squads','other'):state.setdefault(k,{})
-
-def get(url,h={}):
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'football-score-simulator',**h}),timeout=40) as r:return json.load(r)
+state.pop('other',None)
+for k in('results','dates','news','squads'):state.setdefault(k,{})
 calls=0
 def api(path):
     """One API-Football request. Free plan: 100 a day and 10 a minute."""
     global calls
     if calls:time.sleep(7)
     calls+=1
-    j=get('https://v3.football.api-sports.io/'+path,{'x-apisports-key':KEY})
+    j=json.loads(raw('https://v3.football.api-sports.io/'+path,{'x-apisports-key':KEY}))
     if j.get('errors'):raise RuntimeError(str(j['errors']))
     return j['response']
-
-# ---- club names -------------------------------------------------------------
-ALIAS={'Wolves':'Wolverhampton Wanderers FC','Inter':'FC Internazionale Milano','Lyon':'Olympique Lyonnais','Marseille':'Olympique de Marseille','Rennes':'Stade Rennais FC 1901',
- 'Benfica':'Sport Lisboa e Benfica','Sporting CP':'Sporting Clube de Portugal','SC Braga':'Sporting Clube de Braga','Vitória SC':'Vitória Guimarães','Guimaraes':'Vitória Guimarães','Waalwijk':'RKC Waalwijk',
- 'PSV Eindhoven':'PSV','NEC Nijmegen':'NEC','AZ Alkmaar':'AZ','Union Berlin':'1. FC Union Berlin','1899 Hoffenheim':'TSG 1899 Hoffenheim','Manchester City':'Manchester City FC','Manchester United':'Manchester United FC',
- 'Paris Saint Germain':'Paris Saint-Germain FC','Paris FC':'Paris FC','Athletic Club':'Athletic Club','Atletico Madrid':'Club Atlético de Madrid','Real Madrid':'Real Madrid CF','Real Sociedad':'Real Sociedad de Fútbol'}
-STOP=set('fc afc cf sc sv cd ca ac as us ud rc rcd ss ssc acf cfc ogc aj gd cs vfb vfl tsg bc club de do da la le calcio 1 04 05 07 1909 1907 1910 1913 1846 1848 1901 1899 65 1963 29 osc hsc sco'.split())
-def tok(s):
-    s=unicodedata.normalize('NFKD',s).encode('ascii','ignore').decode().lower();t=re.findall(r'[a-z0-9]+',s)
-    return {x for x in t if x not in STOP} or set(t)
-def match(name,teams):
-    if name in teams:return name
-    if ALIAS.get(name) in teams:return ALIAS[name]
-    a=tok(name);best=[]
-    for t in teams:
-        b=tok(t);c=len(a&b)
-        if c:best.append((c/len(a|b),t))
-    best.sort(reverse=True)
-    if best and (len(best)==1 or best[0][0]>best[1][0]):return best[0][1]
-    print('NAME NOT MATCHED:',name);return None
-def short(l,t):
-    if l=='en':t=t.removesuffix(' AFC').removesuffix(' FC').removeprefix('AFC ')
-    return t
-
-# ---- downloads --------------------------------------------------------------
-os.makedirs('data',exist_ok=True)
-for s in('2024-25','2025-26','2026-27'):
-    for l in L:
-        p=f'data/{s}_{l}.1.json'
-        if os.environ.get('OFFLINE') or(s!=SEASON and os.path.exists(p)):continue
-        json.dump(get(f'https://raw.githubusercontent.com/openfootball/football.json/master/{s}/{l}.1.json'),open(p,'w'))
-base={l:load(l) for l in L}
-clubs={l:sorted({x[1] for x in m+f if x[3]==SEASON}|{x[2] for x in m+f if x[3]==SEASON}) for l,(m,f) in base.items()}
+if not os.environ.get('OFFLINE'):
+    fetch_files()
+    try:wiki_update(state)
+    except Exception as e:print('::warning::Wikipedia not read:',e)
+clubs={l:main_league(l,state,today)[1] for l in L}|{l:new_league(l,state,today)[1] for l in NEW}
 
 POS={'Goalkeeper':'G','Defender':'D','Midfielder':'M','Attacker':'A'}
 PRIVATE=('illness','personal','suspicion','family')
@@ -83,14 +54,13 @@ if KEY:
         except Exception as e:print('fixtures',off,e)
     ids={}
     for i,x in fx.items():
-        lid=x['league']['id'];ft_=x['score']['fulltime'];done=x['fixture']['status']['short'] in('FT','AET','PEN') and ft_['home'] is not None
-        d=x['fixture']['date'][:10];hn,an=x['teams']['home']['name'],x['teams']['away']['name']
-        if lid in API:
-            l=API[lid];h,a=match(hn,clubs[l]),match(an,clubs[l])
-            if not h or not a:continue
-            k=f'{l}|{h}|{a}';ids[i]=(k,x);state['dates'][k]=d
-            if done:state['results'][k]=[d,ft_['home'],ft_['away']]
-        elif lid in OTHER and done:state['other'][str(i)]=[lid,d,hn,an,ft_['home'],ft_['away']]
+        l=API.get(x['league']['id'])
+        if not l or not clubs[l]:continue
+        g=x['score']['fulltime'];hn,an=x['teams']['home']['name'],x['teams']['away']['name'];h,a=match(hn,clubs[l]),match(an,clubs[l])
+        if not h or not a or h==a:print('SKIPPED',l,hn,an);continue
+        k=f'{l}|{h}|{a}';ids[i]=(k,x);state['dates'][k]=x['fixture']['date'][:10]
+        if x['fixture']['status']['short'] in('FT','AET','PEN') and g['home'] is not None:state['results'][k]=[x['fixture']['date'][:10],g['home'],g['away']]
+        if l in NEW:print('matched',l,hn,'>',h,'|',an,'>',a)
     inj={}
     for off in(0,1):
         try:
@@ -116,34 +86,36 @@ if KEY:
     if ok:state['checked']=now.strftime('%Y-%m-%dT%H:%MZ')
     print('API calls',calls,'fixtures',len(ids),'injury lists',len(inj))
     if not ok:print('::warning::API-Football could not be reached or refused the key')
-else:print('No API_FOOTBALL_KEY: results from openfootball only, no injury news')
+else:print('No API_FOOTBALL_KEY: no injury news')
 state['news']={k:v for k,v in state['news'].items() if v['d']>=str(today-D.timedelta(1))}
 
-# ---- ratings and page -------------------------------------------------------
-bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'bt':bt['all'],'checked':state.get('checked',''),'other':len(state['other']),'today':str(today)}
+def short(l,t):
+    if l=='en':t=t.removesuffix(' AFC').removesuffix(' FC').removeprefix('AFC ')
+    return t
+bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'bt':bt['all'],'btn':bt.get('new'),'checked':state.get('checked',''),'today':str(today)}
 missing=0;last=''
-for l,q in L.items():
-    ms,fx=base[l];have={(x[1],x[2]) for x in ms if x[3]==SEASON}
-    for k,(d,gh,ga) in state['results'].items():
+for l,q in {**L,**NEW}.items():
+    new=l in NEW;ms,T,fx=(new_league if new else main_league)(l,state,today)
+    if not T:print('No data yet:',q);continue
+    for k,d in state['dates'].items():
         s,h,a=k.split('|')
-        if s==l and(h,a) not in have:ms.append((day(d),h,a,SEASON,gh,ga));have.add((h,a))
-    ms.sort();last=max(last,str(D.date.fromordinal(ms[-1][0])))
-    T=clubs[l];m=fit(ms,today.toordinal()+1,SEASON,HL,K,T);n,b,S,ix=m['n'],m['b'],m['S'],m['ix'];id={t:i for i,t in enumerate(T)};tt=[]
+        if s==l and(h,a) in fx:fx[h,a][0]=d
+    if not new:last=max(last,str(D.date.fromordinal(ms[-1][0])))
+    m=fit(ms,today.toordinal()+1,SEASON,HL,K,T);n,b,S,ix=m['n'],m['b'],m['S'],m['ix'];id={t:i for i,t in enumerate(T)};tt=[]
     for t in T:
-        i=ix[t];f=[x for x in ms if t in x[1:3]][-5:]
+        i=ix[t];f=[] if new else [x for x in ms if t in x[1:3]][-5:]
         tt.append([short(l,t),round(float(b[2+i]),3),round(float(b[2+n+i]),3),round(float(S[2+i,2+i]),4),round(float(S[2+n+i,2+n+i]),4),''.join('D' if x[4]==x[5] else 'W' if(x[4]>x[5])==(x[1]==t) else 'L' for x in f)])
-    F=[]
-    for x in fx:
-        if x[3]!=SEASON or(x[1],x[2]) in have:continue
-        k=f'{l}|{x[1]}|{x[2]}';d=state['dates'].get(k,x[4])
-        if d<str(today):missing+=1;continue
-        F.append([d,x[5] if d==x[4] else '',id[x[1]],id[x[2]],x[6].replace('Matchday ','')])
-        v=state['news'].get(k)
-        if v and(v['h'] or v['a']):out['news'][f'{l}|{id[x[1]]}|{id[x[2]]}']={'h':v['h'],'a':v['a'],'f':effect(v['h'],v['a'])}
-    F.sort()
-    out['leagues'].append(dict(id=l,name=q,mu=round(float(b[0]),4),h=round(float(b[1]),4),rho=round(float(m['rho']),4),t=tt,f=F,bt=bt[l]))
+    F=[];gone=0
+    for (h,a),(d,tm,rd) in fx.items():
+        if d<str(today):gone+=1;continue
+        F.append([d,tm,id[h],id[a],rd]);v=state['news'].get(f'{l}|{h}|{a}')
+        if v and(v['h'] or v['a']):out['news'][f'{l}|{id[h]}|{id[a]}']={'h':v['h'],'a':v['a'],'f':effect(v['h'],v['a'])}
+    F.sort();missing+=0 if new else gone
+    o=dict(id=l,name=q,mu=round(float(b[0]),4),h=round(float(b[1]),4),rho=round(float(m['rho']),4),t=tt,f=F,bt=bt.get(l),n=sum(x[3]==SEASON for x in ms),noinj=int(l in NOINJ))
+    if new:o['new']=1;o['w']=state['wiki'][l][SEASON]['t']
+    out['leagues'].append(o);print(q,'this season',o['n'],'upcoming',len(F),'overdue',gone,'top',[x[0] for x in sorted(tt,key=lambda x:x[2]-x[1])[:3]])
 out['last']=last;out['missing']=missing
 json.dump(state,open('state.json','w'),ensure_ascii=False,separators=(',',':'),sort_keys=True)
 js=json.dumps(out,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c').replace('\u2028','').replace('\u2029','')
 open('../index.html','w').write(open('page.html').read().replace('/*DATA*/',js))
-print('Rebuilt. Last result',last,'| played but missing',missing,'| matches with news',len(out['news']))
+print('Rebuilt. Last dated result',last,'| still missing',missing,'| matches with news',len(out['news']))
