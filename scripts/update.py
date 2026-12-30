@@ -1,4 +1,4 @@
-"""Twice-daily update: newest results and injury news, expected goals for every possible match, rebuild ../index.html.
+"""Scheduled update: newest results and injury news, expected goals for every possible match, rebuild ../index.html.
 Needs numpy and scipy. No accounts or keys are needed."""
 import json,os,math,datetime as D
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -74,7 +74,7 @@ for l in L:
 R.sort(key=lambda r:(r['d'],r['l'],r['h']))
 z,X=build(R);S=np.array([r['s'] for r in R]);tr=(S<NOW)&(S>='1314')
 ch=fit_poisson(X[tr],np.array([r['hg'] for r in R])[tr]);ca=fit_poisson(X[tr],np.array([r['ag'] for r in R])[tr])
-bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'odds':{},'bt':bt,'today':str(today),'strong':STRONG,'rho':RHO}
+bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'odds':{},'bt':bt,'today':str(today),'built':now.strftime('%Y-%m-%dT%H:%MZ'),'strong':STRONG,'rho':RHO}
 wi,ww,wh,wa=walk(R,X,[NOW]);last=''
 for l,q in L.items():
     ms,T,fx,src=info[l];id={t:i for i,t in enumerate(T)};inv={v:k for k,v in src.items()};kickoffs(l,T,fx);news=news_for(l,T,fx);mk=odds(l,T,fx)
