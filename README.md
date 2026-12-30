@@ -1,25 +1,38 @@
 # Football score simulator
 
-Pick a match and the page plays it 20,000 times (a Monte Carlo simulation) to give a predicted score, win/draw/loss chances and the odds of each scoreline.
+Pick a match and the page plays it 20,000 times (a Monte Carlo simulation) to give a predicted score, win/draw/loss chances and how confident the pick is.
 
 **Website:** https://kinankaryadi.github.io/football-score-simulator/
 
-- **Men's Europe:** Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Eredivisie, Primeira Liga
-- **Women's:** Women's Super League, Liga F, Frauen-Bundesliga
-- **ASEAN:** Super League Indonesia, Thai League 1, Malaysia Super League, V.League 1
-- **Updates itself twice a day**, with no accounts or keys. Injury news covers the Premier League only.
-- **Accuracy:** 52% correct results and 11% exact scores on 2,309 men's European matches it had not seen (always picking the home team gets 43%). In a separate test on 713 women's and ASEAN matches, 56% correct results (home team: 46%). In Indonesia it did no better than picking the home team. Injury news was not part of either test.
-- **Assumption:** the injury effect (about 3% per player above or below the league average) is a judgement, not measured.
+- **Leagues:** Bundesliga, Premier League, La Liga
+- **Updates itself twice a day**, with no accounts or keys. Each update locks the predictions for the next three days; they are not changed after kick-off.
 
-## How it runs
+## Accuracy
 
-`.github/workflows/update.yml` runs `scripts/update.py`, which rebuilds `index.html`. `scripts/backtest.py` repeats the accuracy tests.
+Tested on 2,131 matches from 2024/25 and 2025/26, after fixing the recipe on earlier seasons:
+
+| Confidence | Share of matches | Right result |
+|---|---|---|
+| Very strong (70% or more) | 13% | 80% |
+| All strong picks (60% or more) | 27% | 71% |
+| Every match | 100% | 53% |
+
+Exact score: 11%. On every match, bookmakers' odds alone got 53%, the statistics model alone 52%, and always picking the home team 43%.
+
+## How it works
+
+1. A Poisson regression on goals, shots, shots on target, corners, club strength (Elo), form, rest days, home record and past meetings, learned from about 15,000 matches since 2012.
+2. When bookmakers' odds are out, their margin is removed and the result is blended: 80% odds, 20% the model above. Before that, the model is used alone.
+3. Injury news covers the Premier League. It only changes a prediction when there are no odds yet, and the size of that effect (about 3% per player) is a judgement, not measured.
+
+`.github/workflows/update.yml` runs `scripts/update.py`, which rebuilds `index.html`. `scripts/backtest.json` holds the accuracy results.
 
 ## Data
 
 - [openfootball](https://github.com/openfootball/football.json) and [football-datasets](https://github.com/datasets/football-datasets): public domain
+- [open-matchday](https://github.com/oladeeayo/open-matchday): latest results and odds, non-commercial use
+- [Club Football Match Data](https://github.com/xgabora/Club-Football-Match-Data-2000-2025): past odds for testing, MIT
 - [Wikipedia](https://en.wikipedia.org/) season articles: CC BY-SA 4.0, as is the copy of those results in `scripts/state.json`
-- [open-matchday](https://github.com/oladeeayo/open-matchday): Indonesian and Thai fixtures, non-commercial use
 - [FPL-Core-Insights](https://github.com/olbauday/FPL-Core-Insights): Premier League injuries and suspensions
 
 For personal, non-commercial use. Predictions are chances, not certainties.
