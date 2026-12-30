@@ -15,7 +15,7 @@ STATS=[('g','hg','ag'),('x',None,None),('t','ht','at'),('s','hs','as_'),('c','hc
 KS={'g':(.0525,.027),'x':(.09,.045),'t':(.075,.0375),'s':(.075,.0375),'c':(.06,.03)}
 class State:
     def __init__(z,ks=KS,carry=.85):
-        z.ks=ks;z.carry=carry;z.r=collections.defaultdict(lambda:[0.,0.]);z.mu={};z.elo=collections.defaultdict(lambda:1500.);z.last={};z.pts=collections.defaultdict(list);z.gd=collections.defaultdict(list);z.xd=collections.defaultdict(list);z.sea={};z.teams={};z.n=collections.Counter();z.venue=collections.defaultdict(lambda:0.);z.h2h=collections.defaultdict(list)
+        z.ks=ks;z.carry=carry;z.r=collections.defaultdict(lambda:[0.,0.]);z.mu={};z.elo=collections.defaultdict(lambda:1500.);z.last={};z.path=collections.defaultdict(list);z.pts=collections.defaultdict(list);z.gd=collections.defaultdict(list);z.xd=collections.defaultdict(list);z.sea={};z.teams={};z.n=collections.Counter();z.venue=collections.defaultdict(lambda:0.);z.h2h=collections.defaultdict(list)
     def season(z,l,s,T):
         """New season: pull everyone toward the middle; promoted clubs start where relegated ones left off."""
         old=z.teams.get(l,set());z.sea[l]=s;z.teams[l]=set(T);gone=old-set(T);new=set(T)-old
@@ -30,7 +30,7 @@ class State:
         if gone:
             m=np.mean([z.elo[l,t] for t in gone])
             for t in new:z.elo[l,t]=1500+.85*(m-1500)
-        for t in T:z.n[l,t]=0
+        for t in T:z.n[l,t]=0;z.path[l,t]=[(None,z.elo[l,t])]
         for t in new:z.pts[l,t]=[];z.gd[l,t]=[];z.xd[l,t]=[]
     def exp(z,l,k,hl,h,a):
         mh,ma=z.mu.get((l,k),{'g':(1.5,1.2),'x':(1.5,1.2),'t':(4.8,3.9),'s':(14,11.5),'c':(5.5,4.5)}[k]);H,A=z.r[l,k,hl,h],z.r[l,k,hl,a]
@@ -57,7 +57,7 @@ class State:
                 eh,ea=z.exp(l,k,hl,h,a);K=z.ks[k][hl];uh=max(-2.5,min(2.5,(oh-eh)/max(eh**.5*.0+eh,.5)));ua=max(-2.5,min(2.5,(oa-ea)/max(ea,.5)))
                 z.r[l,k,hl,h][0]+=K*uh;z.r[l,k,hl,a][1]-=K*uh;z.r[l,k,hl,a][0]+=K*ua;z.r[l,k,hl,h][1]-=K*ua
             m=z.mu.get((l,k),z_mu0[k]);z.mu[l,k]=(m[0]+.004*(oh-m[0]),m[1]+.004*(oa-m[1]))
-        gd=r['hg']-r['ag'];eh,ea=z.elo[l,h],z.elo[l,a];p=1/(1+10**(-(eh+60-ea)/400));w=(gd>0)+.5*(gd==0);c=18*(1+math.log1p(abs(gd))*.6)*(w-p);z.elo[l,h]+=c;z.elo[l,a]-=c
+        gd=r['hg']-r['ag'];eh,ea=z.elo[l,h],z.elo[l,a];p=1/(1+10**(-(eh+60-ea)/400));w=(gd>0)+.5*(gd==0);c=18*(1+math.log1p(abs(gd))*.6)*(w-p);z.elo[l,h]+=c;z.elo[l,a]-=c;z.path[l,h].append((r['d'],z.elo[l,h]));z.path[l,a].append((r['d'],z.elo[l,a]))
         z.pts[l,h].append(3*(gd>0)+(gd==0));z.pts[l,a].append(3*(gd<0)+(gd==0));z.gd[l,h].append(gd);z.gd[l,a].append(-gd)
         if xh is not None:z.xd[l,h].append(xh-xa);z.xd[l,a].append(xa-xh)
         res=max(-3,min(3,gd-(eg[0]-eg[1])));z.venue[l,h]+=.03*(res-z.venue[l,h]);z.venue[l,a]-=.03*(res+z.venue[l,a])

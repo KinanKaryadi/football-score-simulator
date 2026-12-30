@@ -125,7 +125,8 @@ def main_league(l,st,today):
     if bad:print(l,'scores that differ between sources:',bad)
     return sorted(ms),T,{k:v for k,v in fx.items() if k not in have}
 def odds(l,T,fx):
-    """Result chances from the average current price of all bookmakers, for matches still to play."""
+    """Result chances from the average current price of all bookmakers, for matches still to play,
+    with the average and best prices: {(home, away): (chances, average, best)}"""
     a,b=(f'data/om_{k}_{l}.csv' for k in('odds_fixtures','odds_1x2'));out={}
     if not(os.path.exists(a) and os.path.exists(b)):return out
     pr={}
@@ -141,5 +142,5 @@ def odds(l,T,fx):
                 k=(lo+hi)/2
                 if sum(x**k for x in v)>1:lo=k
                 else:hi=k
-            t=sum(x**k for x in v);out[h,w]=[x**k/t for x in v]
+            t=sum(x**k for x in v);out[h,w]=([x**k/t for x in v],[round(1/x,3) for x in v],[max(x[i] for x in q) for i in range(3)])
     return out

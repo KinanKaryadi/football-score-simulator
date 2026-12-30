@@ -74,7 +74,7 @@ for l in L:
 R.sort(key=lambda r:(r['d'],r['l'],r['h']))
 z,X=build(R);S=np.array([r['s'] for r in R]);tr=(S<NOW)&(S>='1314')
 ch=fit_poisson(X[tr],np.array([r['hg'] for r in R])[tr]);ca=fit_poisson(X[tr],np.array([r['ag'] for r in R])[tr])
-bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'odds':[],'bt':bt,'today':str(today),'strong':STRONG,'rho':RHO}
+bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'odds':{},'bt':bt,'today':str(today),'strong':STRONG,'rho':RHO}
 wi,ww,wh,wa=walk(R,X,[NOW]);last=''
 for l,q in L.items():
     ms,T,fx,src=info[l];id={t:i for i,t in enumerate(T)};inv={v:k for k,v in src.items()};news=news_for(l,T,fx);mk=odds(l,T,fx)
@@ -83,7 +83,7 @@ for l,q in L.items():
         if d<str(today):late+=1;continue
         F.append([d,tm,id[h],id[a],rd]);v=news.get((h,a))
         if v:out['news'][f'{l}|{id[h]}|{id[a]}']=dict(v,f=[1,1]) if (h,a) in mk else v
-        if (h,a) in mk:out['odds'].append(f'{l}|{id[h]}|{id[a]}')
+        if (h,a) in mk:out['odds'][f'{l}|{id[h]}|{id[a]}']=mk[h,a][1:]
     F.sort()
     # Rest days count for matches in the next 10 days; any other pairing is treated as equally rested
     prs=[(h,a) for h in T for a in T if h!=a];far=T0+30
@@ -91,14 +91,15 @@ for l,q in L.items():
     P=[[0]*len(T) for _ in T]
     for (h,a),u,v in zip(prs,x,y):
         base=wdl(grids(np.array([u]),np.array([v])))[0];b=None
-        if (h,a) in mk:b=blend(base,mk[h,a]);u,v=solve(b,u+v)
+        if (h,a) in mk:b=blend(base,mk[h,a][0]);u,v=solve(b,u+v)
         P[id[h]][id[a]]=[round(float(u),3),round(float(v),3)]
         # Lock each prediction before kick-off; it is never changed afterwards
         d=fx[h,a][0] if (h,a) in fx else ''
         if d and(d>str(today) or(d==str(today) and now.hour<10)) and d<=str(today+D.timedelta(3)):
             g=grids(np.array([u]),np.array([v]));w=wdl(g);ph,pa=pick(g,w);state['log'][f'{l}|{h}|{a}']=[now.strftime('%Y-%m-%dT%H:%MZ'),int(ph[0]),int(pa[0]),round(float(w[0].max()),3),int(b is not None)]
+            if b is not None:j,s=stake(b,mk[h,a][1]);state['log'][f'{l}|{h}|{a}']+=[j,mk[h,a][1][j],round(float(s),4)]
     rate=lambda t,j:sum(z.r[l,k,1,src[t]][j]/sd for k,sd in(('g',.2),('x',.2)))
-    tt=[[short(l,t),round(rate(t,0),3),round(-rate(t,1),3),''.join('W' if p==3 else 'D' if p==1 else 'L' for p in z.pts[l,src[t]][-5:]),round(z.elo[l,src[t]])] for t in T]
+    tt=[[short(l,t),round(rate(t,0),3),round(-rate(t,1),3),''.join('W' if p==3 else 'D' if p==1 else 'L' for p in z.pts[l,src[t]][-5:]),round(z.elo[l,src[t]]),[[d,round(e)] for d,e in z.path[l,src[t]]]] for t in T]
     H=[]
     for n,i in enumerate(wi):
         r=R[i]
@@ -111,6 +112,14 @@ for l,q in L.items():
     ok=[((r[3]>r[4])-(r[3]<r[4]))==((r[5]>r[6])-(r[5]<r[6])) for r in H];st=[k for k,r in zip(ok,H) if r[7]>=STRONG]
     print(q,'with odds',len(mk),'played',len(H),'right',round(sum(ok)/len(ok),3),'strong',len(st),round(sum(st)/len(st),3),'upcoming',len(F),'late',late,'top',[x[0] for x in sorted(tt,key=lambda x:-x[4])[:3]])
 out['last']=last
+# Practice bankroll on predictions that were locked before kick-off
+done={(r['l'],r['h'],r['a']):r for r in R if r['s']==NOW};paper=[]
+for k,g in state['log'].items():
+    l,h,a=k.split('|');r=done.get((l,info[l][3].get(h),info[l][3].get(a)))
+    if r and len(g)>=8 and g[7]>0:paper.append((r['d'],g[7]*(g[6]-1 if g[5]==(0 if r['hg']>r['ag'] else 1 if r['hg']==r['ag'] else 2) else -1)))
+bank=100.
+for d,x in sorted(paper):bank*=1+x
+out['paper']=[len(paper),round(bank,1)];out['money']=json.load(open('money.json'));out['rule']=[EDGE,SHARE,CAP]
 json.dump(state,open('state.json','w'),ensure_ascii=False,separators=(',',':'),sort_keys=True)
 js=json.dumps(out,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c').replace('\u2028','').replace('\u2029','')
 open('../index.html','w').write(open('page.html').read().replace('/*DATA*/',js))

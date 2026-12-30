@@ -34,3 +34,8 @@ def solve(p,total):
     """Expected goals (home, away) whose score grid gives these result chances."""
     f=lambda v:((wdl(grids(np.exp(v[:1]),np.exp(v[1:])))[0]-p)**2).sum()*1e3+.002*(np.exp(v).sum()-total)**2
     s=minimize(f,[np.log(total*(.5+.35*(p[0]-p[2]))),np.log(total*(.5-.35*(p[0]-p[2])))],method='Nelder-Mead',options=dict(xatol=1e-3,fatol=1e-7));return np.exp(s.x)
+EDGE=.03;SHARE=.25;CAP=.02
+def stake(p,price):
+    """Fractional Kelly: a quarter of the Kelly stake, at most 2% of the bankroll, only when the edge is above 3%."""
+    e=[p[k]*price[k]-1 for k in range(3)];j=max(range(3),key=lambda k:e[k])
+    return j,(min(SHARE*e[j]/(price[j]-1),CAP) if e[j]>EDGE else 0.)
