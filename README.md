@@ -5,7 +5,7 @@ Pick a match and the page plays it 20,000 times (a Monte Carlo simulation) to gi
 **Website:** https://kinankaryadi.github.io/football-score-simulator/
 
 - **Leagues:** Bundesliga, Premier League, La Liga
-- **Updates itself twice a day**, with no accounts or keys. Each update locks the predictions for the next three days; they are not changed after kick-off.
+- **Updates itself every two hours**, with no accounts or keys. Each update locks the predictions for the next three days; they are not changed after kick-off.
 
 ## Accuracy
 
