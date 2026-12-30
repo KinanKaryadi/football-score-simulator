@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Football score simulator</title>
-<meta name="claude:search" content="A football score predictor that simulates a match 20,000 times. Pick one of 14 men's, women's and ASEAN leagues and two clubs to see the most likely score, win, draw and loss chances and a grid of scorelines on a green pitch, adjust for missing players, browse upcoming fixtures, and see how accurate the model was on past matches. Also known as a Monte Carlo or Poisson match predictor.">
+<meta name="claude:search" content="A football score predictor that simulates a match 20,000 times. Pick the Bundesliga, Premier League or La Liga and two clubs to see the likeliest score, win, draw and loss chances, how confident the pick is and a grid of scorelines on a green pitch. Filter fixtures to strong picks and compare past predictions with real scores. Also known as a Monte Carlo or Poisson match predictor.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Sofia+Sans:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0b1510);--ink:light-dark(#10211a,#eaf3ed);--soft:light-dark(#52635a,#a3b5aa);--line:light-dark(#d5ddd8,#26382e);--pitch:light-dark(#0b6b3f,#07492b);--stripe:light-dark(#0f7647,#0a5232);--card:#ffd91a;--bar:light-dark(#0b6b3f,#3fae76)}
@@ -25,6 +25,7 @@ a{color:inherit}</style></head><body>
 .key{display:flex;justify-content:space-between;font-size:14px;margin:5px 0 12px}
 .grid{display:grid;grid-template-columns:24px repeat(6,minmax(0,1fr));gap:3px;font-variant-numeric:tabular-nums}
 .grid div{aspect-ratio:1.25;display:grid;place-items:center;font-size:15px;border-radius:3px;font-weight:600}.grid .ax{aspect-ratio:auto;font-size:14px}.grid .top{outline:3px solid #fff;outline-offset:-3px}
+#tag{display:inline-block;font-weight:700;font-size:18px;padding:4px 12px;border-radius:4px;margin:4px 0 8px;background:#07341f;color:#fff}#tag.s{background:var(--card);color:#10211a}
 .gt{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px;gap:12px}
 @media(max-width:640px){.pickers{grid-template-columns:1fr 1fr}.main{grid-template-columns:minmax(0,1fr)}.grid div{font-size:13px}}
 </style>
@@ -32,7 +33,7 @@ a{color:inherit}</style></head><body>
 <p class="note">Each match is played 20,000 times. <span id="fresh"></span></p>
 <div class="pickers"><label>League<select id="lg"></select></label><label>Home<select id="hm"></select></label><label>Away<select id="aw"></select></label><button id="sw">Swap</button></div>
 <div class="main"><div><div class="names"><span id="n1"></span><span id="n2"></span></div><div class="score big" aria-live="polite"><span id="s1"></span><i></i><span id="s2"></span></div>
-<div class="wdl" id="wdl"></div><div class="key"><span>Home win</span><span>Draw</span><span>Away win</span></div><p id="why"></p></div>
+<div class="wdl" id="wdl"></div><div class="key"><span>Home win</span><span>Draw</span><span>Away win</span></div><p id="tag"></p><p id="why"></p></div>
 <div><div class="gt"><span id="gx"></span><span>Chance of each score, %</span></div><div class="grid" id="grid"></div></div></div></section>
 <style>
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,64px)}
@@ -50,25 +51,30 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <style>
 .fx{border-top:1px solid var(--line)}.fx button{display:grid;grid-template-columns:92px minmax(0,1fr) 62px minmax(0,1fr) 190px;gap:12px;align-items:center;width:100%;min-height:54px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;padding:6px 0}
 .fx button:hover{background:color-mix(in srgb,var(--bar) 10%,transparent)}.fx .h{text-align:right;font-weight:600}.fx .a{font-weight:600}.fx .s{font-size:26px;text-align:center}.fx time{font-size:15px;color:var(--soft)}
+.flt{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}.fx .st{font-size:13px;font-weight:700;background:var(--card);color:#10211a;border-radius:3px;padding:1px 6px;display:inline-block}
 .mini{display:flex;height:12px;border-radius:2px;overflow:hidden}.mini i:nth-child(1){background:var(--card)}.mini i:nth-child(2){background:var(--line)}.mini i:nth-child(3){background:var(--ink)}
 .pc{font-size:13px;display:flex;justify-content:space-between;color:var(--soft);font-variant-numeric:tabular-nums}
 .hd{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:14px}.hd select{height:46px;border:1px solid var(--soft);background:var(--bg);border-radius:4px;padding:0 10px;font-size:16px}
 @media(max-width:640px){.fx button{grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr);gap:4px 8px;padding:10px 0}.fx time,.fx .m{grid-column:1/4}}
 </style>
-<section class="band" style="padding-top:0"><div class="hd"><h2 id="ft"></h2><label>Round <select id="rd"></select></label></div><div class="fx" id="fx"></div><p class="soft" id="fn" style="font-size:15px;margin-top:12px"></p></section>
+<section class="band" style="padding-top:0"><div class="hd"><h2 id="ft"></h2><div class="flt"><label class="chk" style="margin:0"><input type="checkbox" id="so">Strong picks only</label><label id="rl">Round <select id="rd"></select></label></div></div><div class="fx" id="fx"></div><p class="soft" id="fn" style="font-size:15px;margin-top:12px"></p></section>
 <style>
+.hist{border-top:1px solid var(--line)}.hist div{display:grid;grid-template-columns:74px minmax(0,1fr) 62px 62px minmax(0,1fr) 120px;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);font-size:15px}.hist span:nth-child(2){text-align:right}.hist .big{font-size:22px;text-align:center}.hist .hh{font-weight:600;color:var(--soft)}.hist .hh span{text-align:center}.hist .y{font-weight:700}.hist .n{color:var(--soft)}
+#more{height:44px;padding:0 16px;border:1px solid var(--soft);background:none;border-radius:4px;font-weight:600;cursor:pointer;margin-top:14px}
+@media(max-width:640px){.hist div{grid-template-columns:minmax(0,1fr) 46px 46px minmax(0,1fr);gap:2px 8px;padding:6px 0}.hist span:nth-child(1){grid-column:1/3;font-size:13px}.hist span:nth-child(6){grid-column:3/5;grid-row:1;text-align:right;font-size:13px}.hist .hh span:nth-child(1),.hist .hh span:nth-child(6){display:none}}
 .proof{background:var(--card);color:#10211a}.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:18px 0 26px}.figs b{display:block;font-size:clamp(38px,8vw,84px)}
-.row{display:grid;grid-template-columns:130px minmax(0,1fr) 92px;gap:12px;align-items:center;min-height:34px;font-size:15px}.row u{display:block;height:16px;background:#10211a;position:relative}.row s{position:absolute;top:-4px;width:3px;height:24px;background:#d3261a}
+.row{display:grid;grid-template-columns:200px minmax(0,1fr) 150px;gap:12px;align-items:center;min-height:34px;font-size:15px}.row u{display:block;height:16px;background:#10211a;position:relative}.row s{position:absolute;top:-4px;width:3px;height:24px;background:#d3261a}
 .row em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:640px){.row{grid-template-columns:104px minmax(0,1fr) 70px}.figs{gap:12px;font-size:15px;line-height:1.3}}
+@media(max-width:640px){.row{grid-template-columns:118px minmax(0,1fr) 84px}.figs{gap:12px;font-size:15px;line-height:1.3}}
 </style>
-<section class="band proof"><h2>How often it was right on matches it had not seen</h2><div class="figs" id="figs"></div><p style="font-weight:700;margin-bottom:6px">Correct result by league. The red mark is what you would get by always picking the home team.</p><div id="lb"></div><p style="font-size:15px;margin-top:14px"><span id="bn"></span> Injury news was not part of the test. This is a guide to chances, not a certainty, and has not been compared with bookmakers' odds.</p></section>
-<section class="band"><h2>Where the data comes from</h2><p style="margin-top:10px">Results and fixtures: <a href="https://github.com/openfootball/football.json">openfootball</a> and <a href="https://github.com/datasets/football-datasets">football-datasets</a> (public domain), season articles on <a href="https://en.wikipedia.org/">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), and <a href="https://github.com/oladeeayo/open-matchday">open-matchday</a> for Indonesian and Thai fixtures.</p><p style="margin-top:10px">Premier League injuries and suspensions: <a href="https://github.com/olbauday/FPL-Core-Insights">FPL-Core-Insights</a>.</p><p style="margin-top:10px">Model: a Dixon-Coles goal model, with recent matches counting more. The page updates itself twice a day.</p></section>
+<section class="band" style="padding-top:0"><div class="hd"><h2>Predicted against actual</h2><div class="flt"><label class="chk" style="margin:0"><input type="checkbox" id="hs">Strong picks only</label></div></div><p id="hx" style="margin-bottom:12px"></p><div class="hist" id="hist"></div><button id="more">Show more matches</button><p class="soft" style="font-size:15px;margin-top:12px">Rows marked "locked" were saved before kick-off and never changed. The others were worked out afterwards by my model alone, without odds, using only matches played before them.</p></section>
+<section class="band proof"><h2>Confident picks clear 60%. All matches together do not.</h2><div class="figs" id="figs"></div><p style="font-weight:700;margin-bottom:6px">How often the result was right, by how sure the model was</p><div id="lb"></div><p style="font-size:15px;margin-top:14px" id="bn"></p></section>
+<section class="band"><h2>Where the data comes from</h2><p style="margin-top:10px">Results, fixtures and match statistics: <a href="https://github.com/openfootball/football.json">openfootball</a> and <a href="https://github.com/datasets/football-datasets">football-datasets</a> (public domain), and season articles on <a href="https://en.wikipedia.org/">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Premier League injuries: <a href="https://github.com/olbauday/FPL-Core-Insights">FPL-Core-Insights</a>.</p><p style="margin-top:10px">Latest results and bookmakers' odds: <a href="https://github.com/oladeeayo/open-matchday">open-matchday</a>. Past odds for testing: <a href="https://github.com/xgabora/Club-Football-Match-Data-2000-2025">Club Football Match Data</a> (MIT).</p><p style="margin-top:10px">Model: when odds are out, 80% bookmakers' odds (with their margin removed) and 20% my own model. Mine is a Poisson regression on goals, shots, shots on target, corners, club strength (Elo), form, rest days, home record and past meetings, learned from about 15,000 matches since 2012.</p></section>
 <script>{
 const D=/*DATA*/;
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),pc=x=>Math.round(x*100),N=20000;
-let st={l:'de',h:'Borussia Dortmund',a:'FC Bayern München'};
-try{st={...st,...JSON.parse(localStorage.getItem('fss')||'{}')}}catch(e){}
+let st={l:'en',h:'',a:''};
+try{st={...st,...JSON.parse(localStorage.getItem('fss2')||'{}')}}catch(e){}
 const LG=()=>D.leagues.find(x=>x.id===st.l)||D.leagues[0];
 const SL=[['ah','attackers out, home'],['dh','defenders or keeper out, home'],['aa','attackers out, away'],['da','defenders or keeper out, away']];
 $('sls').innerHTML=SL.map(s=>`<label class="sl"><span id="t-${s[0]}"></span><b id="v-${s[0]}">0</b><input type="range" min="0" max="4" value="0" id="${s[0]}"></label>`).join('');
@@ -76,15 +82,16 @@ const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t
 const cache={};
 function sim(L,h,a,o={}){
  const key=[L.id,h[0],a[0],o.ah|0,o.dh|0,o.aa|0,o.da|0,!!o.nt,o.f||'']+'';if(cache[key])return cache[key];
- const H=o.nt?L.h/2:L.h,A=o.nt?L.h/2:0;
- const lh=Math.exp(L.mu+H+h[1]+a[2])*.92**(o.ah|0)*1.07**(o.da|0)*(o.f?o.f[0]:1),la=Math.exp(L.mu+A+a[1]+h[2])*.92**(o.aa|0)*1.07**(o.dh|0)*(o.f?o.f[1]:1);
- const vh=Math.sqrt(h[3]+a[4]),va=Math.sqrt(a[3]+h[4]),r=rng(20261229),G=Array.from({length:6},()=>Array(6).fill(0)),W=[0,0,0],full={};let gh=0,ga=0;
+ const B=L.P[L.t.indexOf(h)][L.t.indexOf(a)],nt=o.nt?Math.exp(L.adv/2):1;
+ const x=B[0]/nt*.92**(o.ah|0)*1.07**(o.da|0)*(o.f?o.f[0]:1),y=B[1]*nt*.92**(o.aa|0)*1.07**(o.dh|0)*(o.f?o.f[1]:1);
+ const r=rng(20261229),G=Array.from({length:6},()=>Array(6).fill(0)),W=[0,0,0],full={};let gh=0,ga=0;
  const poi=l=>{const e=Math.exp(-l);let k=0,p=r();while(p>e&&k<15){k++;p*=r()}return k};
- for(let i=0;i<N;i++){const q=Math.sqrt(-2*Math.log(1-r())),w=6.283185*r(),x=lh*Math.exp(vh*q*Math.cos(w)-vh*vh/2),y=la*Math.exp(va*q*Math.sin(w)-va*va/2);let p,s,t;
-  do{p=poi(x);s=poi(y);t=p+s===0?1-x*y*L.rho:p===0&&s===1?1+x*L.rho:p===1&&s===0?1+y*L.rho:p===1&&s===1?1-L.rho:1}while(r()*1.6>t);
+ for(let i=0;i<N;i++){let p,s,t;
+  do{p=poi(x);s=poi(y);t=p+s===0?1-x*y*D.rho:p===0&&s===1?1+x*D.rho:p===1&&s===0?1+y*D.rho:p===1&&s===1?1-D.rho:1}while(r()*1.6>t);
   gh+=p;ga+=s;W[p>s?0:p===s?1:2]++;if(p<6&&s<6)G[p][s]++;full[p+'-'+s]=(full[p+'-'+s]||0)+1}
  const fav=W.indexOf(Math.max(...W)),all=Object.entries(full).sort((m,n)=>n[1]-m[1]),top=all.find(([k])=>{const[p,s]=k.split('-').map(Number);return fav===(p>s?0:p===s?1:2)});
  return cache[key]={W:W.map(v=>v/N),G:G.map(g=>g.map(v=>v/N)),top:top[0].split('-').map(Number),tp:top[1]/N,mode:all[0][0],mp:all[0][1]/N,gh:gh/N,ga:ga/N}}
+const level=(L,h,a,R)=>{const m=Math.max(...R.W),b=sim(L,h,a),k=b.W.indexOf(Math.max(...b.W));return m>=D.strong&&b.W[k]>=D.strong&&R.W.indexOf(m)===k?(m>=.7&&b.W[k]>=.7?3:2):m>=.45?1:0};
 const rank=(L,t,i,s)=>1+L.t.filter(u=>s*u[i]>s*t[i]).length;
 const opts=()=>({...Object.fromEntries(SL.map(s=>[s[0],+$(s[0]).value])),nt:$('nt').checked});
 const news=(L,h,a)=>D.news[L.id+'|'+L.t.indexOf(h)+'|'+L.t.indexOf(a)];
@@ -94,40 +101,47 @@ D.leagues.forEach(l=>{const f=l.f.filter(x=>x[0]>=NOW);l.f=f.length||l.new?f:l.f
 const team=(L,n)=>L.t.find(t=>t[0]===n);
 function draw(){
  const L=LG(),h=team(L,st.h),a=team(L,st.a),o=opts(),nn=news(L,h,a);if(nn&&$('nw').checked)o.f=nn.f;const R=sim(L,h,a,o),nm=['home','draw','away'];
- $('fresh').textContent=L.new?`Ratings use ${L.n} matches from this season and the two seasons before, updated ${fd(L.w)}.`:`Ratings use ${L.n} matches from this season and the two seasons before. Latest result: ${fd(D.last)}.`;
+ $('fresh').textContent=`Latest result included: ${fd(D.last)}.`;
  $('n1').textContent=h[0];$('n2').textContent=a[0];$('s1').textContent=R.top[0];$('s2').textContent=R.top[1];
  $('wdl').innerHTML=R.W.map(w=>`<b style="width:${w*100}%">${w>.07?pc(w)+'%':''}</b>`).join('');
- const m=R.W.indexOf(Math.max(...R.W)),c=D.bt.cal.find(c=>R.W[m]>=c[0]&&R.W[m]<c[1])||D.bt.cal[0];
+ const od=D.odds.includes(L.id+'|'+L.t.indexOf(h)+'|'+L.t.indexOf(a)),m=R.W.indexOf(Math.max(...R.W)),v=level(L,h,a,R),b=D.bt.bands.find(b=>R.W[m]>=b[0]&&R.W[m]<b[1])||D.bt.bands[0];
  const who=m===0?h[0]+' to win':m===2?a[0]+' to win':'a draw';
- $('why').textContent=`Likeliest result: ${who}. ${R.top.join('-')} is the most common score for that result, in ${pc(R.tp)}% of runs.${R.mode!==R.top.join('-')?` The single most common score overall is ${R.mode}, at ${pc(R.mp)}%.`:''}${L.new?'':` In testing, picks this confident were right about ${pc(c[4])}% of the time.`}`;
+ $('tag').className=v>1?'s':'';$('tag').textContent=['Too close to call','Slight lean','Strong pick','Very strong pick'][v];
+ $('why').textContent=`Likeliest result: ${who}, at ${pc(R.W[m])}%. In testing, picks this sure were right ${pc(b[3])}% of the time. ${R.top.join('-')} is the most common score for that result, in ${pc(R.tp)}% of runs. ${od?'Blends my model with bookmakers\' odds.':'My model alone: bookmakers\' odds are not out yet.'}`;
  $('gx').textContent=`Average goals ${R.gh.toFixed(1)} to ${R.ga.toFixed(1)}`;
  const mx=Math.max(...R.G.flat());
  $('grid').innerHTML='<div class="ax"></div>'+[0,1,2,3,4,5].map(i=>`<div class="ax">${i}</div>`).join('')+R.G.map((g,i)=>`<div class="ax">${i}</div>`+g.map((v,j)=>{const z=v/mx;return`<div class="${i===R.top[0]&&j===R.top[1]?'top':''}" title="${i}-${j}: ${(v*100).toFixed(1)}%" style="background:color-mix(in srgb,#ffd91a ${Math.round(z*100)}%,#07341f);color:${z>.6?'#10211a':'#fff'}">${v<.005?'':(v*100).toFixed(v<.0995?1:0)}</div>`}).join('')).join('');
  $('grid').setAttribute('role','img');$('grid').setAttribute('aria-label','Scoreline chances: home goals down the side, away goals along the top');
- $('fm').hidden=!!L.new;$('un').hidden=!nn;$('out').hidden=!nn;
+ $('un').hidden=!nn||od;$('out').hidden=!nn;
  const list=(t,r)=>`<div><b>${esc(t)}</b>${r.length?r.map(p=>`<div>${esc(p[0])}<em>${esc([POS[p[2]],p[1],p[3]?'doubtful':''].filter(Boolean).join(', '))}</em></div>`).join(''):'<div>Nobody listed</div>'}</div>`;
  $('out').innerHTML=nn?list(h[0],nn.h)+list(a[0],nn.a):'';
- $('ns').textContent=nn?'Injuries and suspensions for this match, added automatically. Each player above or below the league average moves expected goals by about 3%, which is an assumption.':L.noinj?'Automatic injury news covers the Premier League only. For this league, use the sliders below when you know who is missing.':'No list for this match yet. Injuries and suspensions are added automatically for matches in the next 10 days.';
+ $('ns').textContent=nn&&od?'Injuries and suspensions for this match. They are not counted again here, because the odds already reflect them.':nn?'Injuries and suspensions for this match, added automatically. Each player above or below the league average moves expected goals by about 3%, which is an assumption.':L.noinj?'Automatic injury news covers the Premier League only. For this league, use the sliders below when you know who is missing.':'No list for this match yet. Injuries and suspensions are added automatically for matches in the next 10 days.';
  $('sls').querySelectorAll('input').forEach(e=>$('v-'+e.id).textContent=e.value);
  $('t-ah').textContent=h[0]+': key attackers out';$('t-dh').textContent=h[0]+': key defenders or keeper out';$('t-aa').textContent=a[0]+': key attackers out';$('t-da').textContent=a[0]+': key defenders or keeper out';
- $('cmp').innerHTML=[[h[0],'',a[0]],[rank(L,h,1,1),'attack rank of '+L.t.length,rank(L,a,1,1)],[rank(L,h,2,-1),'defence rank',rank(L,a,2,-1)],...(L.new?[]:[[h[5]||'No data','form',a[5]||'No data']])].map(r=>`<b>${esc(r[0])}</b><span>${r[1]}</span><b>${esc(r[2])}</b>`).join('');
- try{localStorage.setItem('fss',JSON.stringify(st))}catch(e){}
+ $('cmp').innerHTML=[[h[0],'',a[0]],[rank(L,h,1,1),'attack rank of '+L.t.length,rank(L,a,1,1)],[rank(L,h,2,-1),'defence rank',rank(L,a,2,-1)],[rank(L,h,4,1),'overall strength rank',rank(L,a,4,1)],[h[3]||'No data','form',a[3]||'No data']].map(r=>`<b>${esc(r[0])}</b><span>${r[1]}</span><b>${esc(r[2])}</b>`).join('');
+ try{localStorage.setItem('fss2',JSON.stringify(st))}catch(e){}
 }
-function fixtures(){const L=LG(),rd=$('rd').value;$('fn').textContent=L.new&&!L.sched?'':'Dates come from the published season schedule, so some may have moved. Tap a match to open it above.';if(!L.f.length){$('fx').innerHTML='<p style="padding:16px 0">I found no free fixture list for this league. Pick any two clubs above to see a prediction.</p>';return}$('fx').innerHTML=L.f.map((f,i)=>[f,i]).filter(([f])=>f[4]===rd).map(([f,i])=>{const h=L.t[f[2]],a=L.t[f[3]],nn=news(L,h,a),R=sim(L,h,a,nn?{f:nn.f}:{}),d=new Date(f[0]+'T12:00');
- return`<button data-i="${i}"><time>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}${nn?', news in':''}</time><span class="h">${esc(h[0])}</span><span class="s big">${R.top.join('-')}</span><span class="a">${esc(a[0])}</span><span class="m"><span class="mini">${R.W.map(w=>`<i style="width:${w*100}%"></i>`).join('')}</span><span class="pc">${R.W.map(w=>`<span>${pc(w)}%</span>`).join('')}</span></span></button>`}).join('')}
+function fixtures(){const L=LG(),so=$('so').checked,lim=new Date(NOW+'T12:00');lim.setDate(lim.getDate()+30);$('rl').hidden=so;
+ const X=L.f.map((f,i)=>{if(so?new Date(f[0]+'T12:00')>lim:f[4]!==$('rd').value)return null;const h=L.t[f[2]],a=L.t[f[3]],nn=news(L,h,a),R=sim(L,h,a,nn?{f:nn.f}:{});return{f,i,h,a,nn,R,v:level(L,h,a,R)}}).filter(x=>x&&(!so||x.v>1));
+ $('fn').textContent=so?'Strong picks in the next 30 days: the model gives one side at least a 60% chance to win.':'Dates come from the published season schedule, so some may have moved. Tap a match to open it above.';
+ $('fx').innerHTML=X.length?X.map(({f,i,h,a,nn,R,v})=>`<button data-i="${i}"><time>${new Date(f[0]+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}${v>1?` <span class="st">${v>2?'Very strong':'Strong'}</span>`:''}</time><span class="h">${esc(h[0])}</span><span class="s big">${R.top.join('-')}</span><span class="a">${esc(a[0])}</span><span class="m"><span class="mini">${R.W.map(w=>`<i style="width:${w*100}%"></i>`).join('')}</span><span class="pc">${R.W.map(w=>`<span>${pc(w)}%</span>`).join('')}</span></span></button>`).join(''):'<p style="padding:16px 0">No strong picks in the next 30 days.</p>'}
+let shown=12;
+function past(){const L=LG(),sg=Math.sign,X=L.H.filter(r=>!$('hs').checked||r[7]>=D.strong),ok=r=>sg(r[3]-r[4])===sg(r[5]-r[6]),ex=r=>r[3]===r[5]&&r[4]===r[6],n=X.filter(ok).length;
+ $('hx').textContent=X.length?`${L.name} this season: ${n} of ${X.length} results right (${pc(n/X.length)}%), ${X.filter(ex).length} with the exact score.`:'No strong picks yet this season.';
+ $('hist').innerHTML='<div class="hh"><span></span><span></span><span>Model</span><span>Actual</span><span></span><span></span></div>'+X.slice(0,shown).map(r=>`<div><span class="soft">${new Date(r[0]+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</span><span>${esc(L.t[r[1]][0])}</span><span class="big">${r[3]}-${r[4]}</span><span class="big">${r[5]}-${r[6]}</span><span>${esc(L.t[r[2]][0])}</span><span class="${ok(r)?'y':'n'}">${ex(r)?'Exact score':ok(r)?'Right result':'Wrong'}${r[8]?', locked':''}</span></div>`).join('');$('more').hidden=X.length<=shown}
 function league(keep){const L=LG();st.l=L.id;const by=[...L.t].sort((a,b)=>b[1]-b[2]-a[1]+a[2]),nx=L.f[0]||[0,0,L.t.indexOf(by[0]),L.t.indexOf(by[1])];if(!keep||!team(L,st.h)||!team(L,st.a)||st.h===st.a){st.h=L.t[nx[2]][0];st.a=L.t[nx[3]][0]}
  $('lg').value=L.id;for(const k of['hm','aw'])$(k).innerHTML=L.t.map(t=>`<option>${esc(t[0])}</option>`).join('');$('hm').value=st.h;$('aw').value=st.a;
- $('ft').textContent=L.name+' fixtures';$('rd').innerHTML=[...new Set(L.f.map(f=>f[4]))].map(r=>`<option>${esc(r)}</option>`).join('');$('rd').parentElement.hidden=!L.f.length;fixtures();draw()}
+ $('ft').textContent=L.name+' fixtures';$('rd').innerHTML=[...new Set(L.f.map(f=>f[4]))].map(r=>`<option>${esc(r)}</option>`).join('');shown=12;fixtures();past();draw()}
 function reset(){SL.forEach(s=>$(s[0]).value=0);$('nt').checked=false;$('nw').checked=true}
-$('lg').innerHTML=[["Men's Europe",['de','en','es','it','fr','nl','pt']],["Women's",['wsl','ligaf','fbl']],['ASEAN',['idn','tha','mys','vnm']]].map(([g,a])=>{const x=a.map(i=>D.leagues.find(l=>l.id===i)).filter(Boolean);return x.length?`<optgroup label="${g}">${x.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('')}</optgroup>`:''}).join('');
+$('lg').innerHTML=D.leagues.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('');
 $('lg').onchange=e=>{st.l=e.target.value;reset();league()};
 $('hm').onchange=e=>{const p=st.h;st.h=e.target.value;if(st.h===st.a)st.a=$('aw').value=p;reset();draw()};
 $('aw').onchange=e=>{const p=st.a;st.a=e.target.value;if(st.h===st.a)st.h=$('hm').value=p;reset();draw()};
 $('sw').onclick=()=>{[st.h,st.a]=[st.a,st.h];$('hm').value=st.h;$('aw').value=st.a;reset();draw()};
-$('sls').oninput=draw;$('nt').onchange=$('nw').onchange=draw;$('rs').onclick=()=>{reset();draw()};$('rd').onchange=fixtures;
+$('sls').oninput=draw;$('nt').onchange=$('nw').onchange=draw;$('rs').onclick=()=>{reset();draw()};$('rd').onchange=$('so').onchange=fixtures;$('hs').onchange=()=>{shown=12;past()};$('more').onclick=()=>{shown+=30;past()};
 $('fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;const L=LG(),f=L.f[b.dataset.i];st.h=L.t[f[2]][0];st.a=L.t[f[3]][0];$('hm').value=st.h;$('aw').value=st.a;reset();draw();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
-$('figs').innerHTML=[[pc(D.bt.acc)+'%','correct result (win, draw or loss)'],[pc(D.bt.exact)+'%','exact score'],[D.bt.n.toLocaleString('en-GB'),'matches tested, seven men\'s European leagues']].map(f=>`<div><b class="big">${f[0]}</b>${f[1]}</div>`).join('');
-$('lb').innerHTML=D.leagues.filter(l=>l.bt).sort((a,b)=>b.bt[1]-a.bt[1]).map(l=>`<div class="row"><span>${l.name}</span><div style="position:relative"><u style="width:${l.bt[1]*100}%"></u><s style="left:${l.bt[2]*100}%"></s></div><em>${pc(l.bt[1])}% / ${pc(l.bt[2])}%</em></div>`).join('');
-$('bn').textContent=`The men's European leagues were tested on matches since January 2026, using only earlier results each time.${D.btn?` The women's and ASEAN leagues had a harder test, because their free results carry no dates: predicting this season's ${D.btn.n} matches from the two seasons before. That got ${pc(D.btn.acc)}% of results right, against ${pc(D.btn.home)}% for always picking the home team.`:''}`;
+const B=D.bt;$('figs').innerHTML=[[pc(B.all.sacc)+'%',`right on strong picks (${B.all.sn} matches)`],[pc(B.all.acc)+'%',`right on every match (${B.all.n.toLocaleString('en-GB')} matches)`],[pc(B.all.exact)+'%','exact score']].map(f=>`<div><b class="big">${f[0]}</b>${f[1]}</div>`).join('');
+$('lb').innerHTML=B.bands.map((b,i)=>`<div class="row"><span>${['Under 45% sure','45 to 60% sure','60 to 70% sure','Over 70% sure'][i]}</span><div style="position:relative"><u style="width:${b[3]*100}%"></u><s style="left:60%"></s></div><em>${pc(b[3])}% of ${b[2]}</em></div>`).join('');
+$('bn').textContent=`The red mark is 60%. Tested on every match of the 2024/25 and 2025/26 seasons, after fixing the recipe on earlier seasons. Strong picks by league: ${D.leagues.map(l=>`${l.name} ${pc(B[l.id].sacc)}%`).join(', ')}. On every match, bookmakers' odds alone got ${pc(B.odds)}%, my model alone ${pc(B.stats)}%, and always picking the home team ${pc(B.all.home)}%. Even bookmakers stop near 54%, so be wary of anyone who promises much more on every match.`;
 league(true);
 }</script></body></html>

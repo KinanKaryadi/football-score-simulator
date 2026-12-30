@@ -1,14 +1,13 @@
-"""Twice-daily update: combine free results, fetch injury news, refit the ratings, rebuild ../index.html.
+"""Twice-daily update: newest results and injury news, expected goals for every possible match, rebuild ../index.html.
 Needs numpy and scipy. No accounts or keys are needed."""
-import json,os,sys,time,math,datetime as D
+import json,os,math,datetime as D
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-from model import *
 from sources import *
-HL,K=500,10
-now=D.datetime.now(D.timezone.utc);today=now.date()
+from feats import *
+from predict import *
+now=D.datetime.now(D.timezone.utc);today=now.date();T0=today.toordinal()
 state=json.load(open('state.json')) if os.path.exists('state.json') else {}
-for k in('other','dates','news','squads','checked'):state.pop(k,None)
-state.setdefault('results',{})
+state={'log':state.get('log',{}),'results':state.get('results',{}),'wiki':{l:{s:v for s,v in w.items() if s==SEASON} for l,w in state.get('wiki',{}).items() if l in L}}
 if not os.environ.get('OFFLINE'):
     fetch_files()
     try:wiki_update(state)
@@ -61,28 +60,58 @@ def news_for(l,T,fx):
 def short(l,t):
     if l=='en':t=t.removesuffix(' AFC').removesuffix(' FC').removeprefix('AFC ')
     return t
-bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'bt':bt['all'],'btn':bt.get('new'),'today':str(today)}
-missing=0;last=''
-for l,q in {**L,**NEW}.items():
-    new=l in NEW;ms,T,fx=(new_league if new else main_league)(l,state,today)
-    if not T:print('No data yet:',q);continue
-    news=news_for(l,T,fx)
-    if not new:last=max(last,str(D.date.fromordinal(ms[-1][0])))
-    m=fit(ms,today.toordinal()+1,SEASON,HL,K,T);n,b,S,ix=m['n'],m['b'],m['S'],m['ix'];id={t:i for i,t in enumerate(T)};tt=[]
-    for t in T:
-        i=ix[t];f=[] if new else [x for x in ms if t in x[1:3]][-5:]
-        tt.append([short(l,t),round(float(b[2+i]),3),round(float(b[2+n+i]),3),round(float(S[2+i,2+i]),4),round(float(S[2+n+i,2+n+i]),4),''.join('D' if x[4]==x[5] else 'W' if(x[4]>x[5])==(x[1]==t) else 'L' for x in f)])
-    F=[];gone=0
+# This season's matches: statistics where published, otherwise the score alone
+R=rows();info={}
+for l in L:
+    ms,T,fx=main_league(l,state,today);src={}
+    for r in R:
+        if r['l']==l and r['s']==NOW:src[match(r['h'],T)]=r['h'];src[match(r['a'],T)]=r['a']
+    assert set(src)==set(T),(l,'club names',set(T)^set(src))
+    have={(r['h'],r['a']) for r in R if r['l']==l and r['s']==NOW}
+    for d,h,a,s,x,y in ms:
+        if (src[h],src[a]) not in have:R.append(dict(l=l,s=NOW,d=d,h=src[h],a=src[a],hg=float(x),ag=float(y),hs=None,as_=None,ht=None,at=None,hc=None,ac=None,hr=0,ar=0))
+    info[l]=(ms,T,fx,src)
+R.sort(key=lambda r:(r['d'],r['l'],r['h']))
+z,X=build(R);S=np.array([r['s'] for r in R]);tr=(S<NOW)&(S>='1314')
+ch=fit_poisson(X[tr],np.array([r['hg'] for r in R])[tr]);ca=fit_poisson(X[tr],np.array([r['ag'] for r in R])[tr])
+bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'odds':[],'bt':bt,'today':str(today),'strong':STRONG,'rho':RHO}
+wi,ww,wh,wa=walk(R,X,[NOW]);last=''
+for l,q in L.items():
+    ms,T,fx,src=info[l];id={t:i for i,t in enumerate(T)};inv={v:k for k,v in src.items()};news=news_for(l,T,fx);mk=odds(l,T,fx)
+    F=[];late=0
     for (h,a),(d,tm,rd) in fx.items():
-        if d<str(today):gone+=1;continue
+        if d<str(today):late+=1;continue
         F.append([d,tm,id[h],id[a],rd]);v=news.get((h,a))
-        if v:out['news'][f'{l}|{id[h]}|{id[a]}']=v
-    F.sort();missing+=0 if new else gone
-    o=dict(id=l,name=q,mu=round(float(b[0]),4),h=round(float(b[1]),4),rho=round(float(m['rho']),4),t=tt,f=F,bt=bt.get(l),n=sum(x[3]==SEASON for x in ms),noinj=int(l!='en'))
-    if new:o['new']=1;o['sched']=int(l in FIXTURES);o['w']=state['wiki'][l][SEASON]['t']
-    out['leagues'].append(o);print(q,'this season',o['n'],'upcoming',len(F),'overdue',gone,'top',[x[0] for x in sorted(tt,key=lambda x:x[2]-x[1])[:3]])
-out['last']=last;out['missing']=missing
+        if v:out['news'][f'{l}|{id[h]}|{id[a]}']=dict(v,f=[1,1]) if (h,a) in mk else v
+        if (h,a) in mk:out['odds'].append(f'{l}|{id[h]}|{id[a]}')
+    F.sort()
+    # Rest days count for matches in the next 10 days; any other pairing is treated as equally rested
+    prs=[(h,a) for h in T for a in T if h!=a];far=T0+30
+    fe=np.array([z.feat(l,src[h],src[a],day(fx[h,a][0]) if (h,a) in fx and T0<=day(fx[h,a][0])<=T0+10 else far) for h,a in prs]);x,y=goals(ch,fe),goals(ca,fe)
+    P=[[0]*len(T) for _ in T]
+    for (h,a),u,v in zip(prs,x,y):
+        base=wdl(grids(np.array([u]),np.array([v])))[0];b=None
+        if (h,a) in mk:b=blend(base,mk[h,a]);u,v=solve(b,u+v)
+        P[id[h]][id[a]]=[round(float(u),3),round(float(v),3)]
+        # Lock each prediction before kick-off; it is never changed afterwards
+        d=fx[h,a][0] if (h,a) in fx else ''
+        if d and(d>str(today) or(d==str(today) and now.hour<10)) and d<=str(today+D.timedelta(3)):
+            g=grids(np.array([u]),np.array([v]));w=wdl(g);ph,pa=pick(g,w);state['log'][f'{l}|{h}|{a}']=[now.strftime('%Y-%m-%dT%H:%MZ'),int(ph[0]),int(pa[0]),round(float(w[0].max()),3),int(b is not None)]
+    rate=lambda t,j:sum(z.r[l,k,1,src[t]][j]/sd for k,sd in(('g',.2),('x',.2)))
+    tt=[[short(l,t),round(rate(t,0),3),round(-rate(t,1),3),''.join('W' if p==3 else 'D' if p==1 else 'L' for p in z.pts[l,src[t]][-5:]),round(z.elo[l,src[t]])] for t in T]
+    H=[]
+    for n,i in enumerate(wi):
+        r=R[i]
+        if r['l']!=l:continue
+        g=state['log'].get(f"{l}|{inv[r['h']]}|{inv[r['a']]}")
+        if g:H.append([str(D.date.fromordinal(r['d'])),id[inv[r['h']]],id[inv[r['a']]],g[1],g[2],int(r['hg']),int(r['ag']),g[3],1])
+        else:H.append([str(D.date.fromordinal(r['d'])),id[inv[r['h']]],id[inv[r['a']]],int(wh[n]),int(wa[n]),int(r['hg']),int(r['ag']),round(float(ww[n].max()),3)])
+    H.sort(key=lambda r:r[0],reverse=True);last=max(last,H[0][0])
+    m=z.mu[l,'g'];out['leagues'].append(dict(id=l,name=q,t=tt,P=P,f=F,H=H,adv=round(math.log(m[0]/m[1]),3),noinj=int(l!='en')))
+    ok=[((r[3]>r[4])-(r[3]<r[4]))==((r[5]>r[6])-(r[5]<r[6])) for r in H];st=[k for k,r in zip(ok,H) if r[7]>=STRONG]
+    print(q,'with odds',len(mk),'played',len(H),'right',round(sum(ok)/len(ok),3),'strong',len(st),round(sum(st)/len(st),3),'upcoming',len(F),'late',late,'top',[x[0] for x in sorted(tt,key=lambda x:-x[4])[:3]])
+out['last']=last
 json.dump(state,open('state.json','w'),ensure_ascii=False,separators=(',',':'),sort_keys=True)
 js=json.dumps(out,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c').replace('\u2028','').replace('\u2029','')
 open('../index.html','w').write(open('page.html').read().replace('/*DATA*/',js))
-print('Rebuilt. Last dated result',last,'| still missing',missing,'| matches with news',len(out['news']))
+print('Rebuilt. Last result',last,'| matches with injury news',len(out['news']))
