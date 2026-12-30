@@ -88,7 +88,7 @@ def fetch_files():
             p=f'hist/{n}_{y}.csv'
             if y==NOW or not os.path.exists(p):open(p,'w').write(raw(f'https://raw.githubusercontent.com/datasets/football-datasets/main/datasets/{n}/season-{y}.csv'))
     # Optional extras: a failure here must not stop the update
-    for p,u in [(f'om_{k}_{l}.csv',f'https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/{n}/{k}_2627.csv') for l,n in OPEN.items() for k in('results','odds_fixtures','odds_1x2')]+[('fpl_'+f,FPL+f) for f in('playerstats.csv','players.csv','teams.csv')]:
+    for p,u in [(f'om_{k}_{l}.csv',f'https://raw.githubusercontent.com/oladeeayo/open-matchday/master/data/{n}/{k}_2627.csv') for l,n in OPEN.items() for k in('results','fixtures','odds_fixtures','odds_1x2')]+[('fpl_'+f,FPL+f) for f in('playerstats.csv','players.csv','teams.csv')]:
         try:open('data/'+p,'w').write(raw(u))
         except OSError as e:
             if os.path.exists('data/'+p) and 'odds' in p:os.remove('data/'+p)
@@ -124,6 +124,18 @@ def main_league(l,st,today):
             if h and a and(h,a) in fx:add(h,a,fx[h,a][0],g)
     if bad:print(l,'scores that differ between sources:',bad)
     return sorted(ms),T,{k:v for k,v in fx.items() if k not in have}
+def kickoffs(l,T,fx):
+    """Latest dates and kick-off times. The source writes times in UTC+1 all year; they are stored here in UTC."""
+    for v in fx.values():v[1]=''
+    p=f'data/om_fixtures_{l}.csv'
+    if not os.path.exists(p):return
+    n=0
+    for r in csv.DictReader(open(p)):
+        k=match(r['home'],T),match(r['away'],T)
+        if k in fx:
+            n+=fx[k][0]!=r['date'];fx[k][0]=r['date']
+            if r['time']:fx[k][1]=(D.datetime.fromisoformat(r['date']+'T'+r['time'])-D.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%MZ')
+    print(l,'dates corrected',n,'with kick-off time',sum(bool(v[1]) for v in fx.values()),'of',len(fx))
 def odds(l,T,fx):
     """Result chances from the average current price of all bookmakers, for matches still to play,
     with the average and best prices: {(home, away): (chances, average, best)}"""

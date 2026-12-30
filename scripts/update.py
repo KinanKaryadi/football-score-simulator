@@ -77,10 +77,10 @@ ch=fit_poisson(X[tr],np.array([r['hg'] for r in R])[tr]);ca=fit_poisson(X[tr],np
 bt=json.load(open('backtest.json'));out={'leagues':[],'news':{},'odds':{},'bt':bt,'today':str(today),'strong':STRONG,'rho':RHO}
 wi,ww,wh,wa=walk(R,X,[NOW]);last=''
 for l,q in L.items():
-    ms,T,fx,src=info[l];id={t:i for i,t in enumerate(T)};inv={v:k for k,v in src.items()};news=news_for(l,T,fx);mk=odds(l,T,fx)
+    ms,T,fx,src=info[l];id={t:i for i,t in enumerate(T)};inv={v:k for k,v in src.items()};kickoffs(l,T,fx);news=news_for(l,T,fx);mk=odds(l,T,fx)
     F=[];late=0
     for (h,a),(d,tm,rd) in fx.items():
-        if d<str(today):late+=1;continue
+        if d<str(today-D.timedelta(1)):late+=1;continue
         F.append([d,tm,id[h],id[a],rd]);v=news.get((h,a))
         if v:out['news'][f'{l}|{id[h]}|{id[a]}']=dict(v,f=[1,1]) if (h,a) in mk else v
         if (h,a) in mk:out['odds'][f'{l}|{id[h]}|{id[a]}']=mk[h,a][1:]
@@ -95,7 +95,8 @@ for l,q in L.items():
         P[id[h]][id[a]]=[round(float(u),3),round(float(v),3)]
         # Lock each prediction before kick-off; it is never changed afterwards
         d=fx[h,a][0] if (h,a) in fx else ''
-        if d and(d>str(today) or(d==str(today) and now.hour<10)) and d<=str(today+D.timedelta(3)):
+        ko=fx[h,a][1] if d else ''
+        if d and(now.strftime('%Y-%m-%dT%H:%MZ')<ko if ko else d>str(today)) and d<=str(today+D.timedelta(3)):
             g=grids(np.array([u]),np.array([v]));w=wdl(g);ph,pa=pick(g,w);state['log'][f'{l}|{h}|{a}']=[now.strftime('%Y-%m-%dT%H:%MZ'),int(ph[0]),int(pa[0]),round(float(w[0].max()),3),int(b is not None)]
             if b is not None:j,s=stake(b,mk[h,a][1]);state['log'][f'{l}|{h}|{a}']+=[j,mk[h,a][1][j],round(float(s),4)]
     rate=lambda t,j:sum(z.r[l,k,1,src[t]][j]/sd for k,sd in(('g',.2),('x',.2)))
