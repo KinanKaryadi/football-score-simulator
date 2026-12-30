@@ -19,6 +19,10 @@ Tested on 2,131 matches from 2024/25 and 2025/26, after fixing the recipe on ear
 
 Exact score: 11%. On every match, bookmakers' odds alone got 53%, the statistics model alone 52%, and always picking the home team 43%.
 
+## Practice staking
+
+`scripts/money.py` tests three staking rules at average bookmaker prices from 2019/20 to 2025/26, starting from 100. All of them lost: one unit on every strong pick ended at 78, quarter-Kelly sizing on the blended model at 90, and quarter-Kelly on the statistics model alone at 1. The stake sizer on the page is for practice money only.
+
 ## How it works
 
 1. A Poisson regression on goals, shots, shots on target, corners, club strength (Elo), form, rest days, home record and past meetings, learned from about 15,000 matches since 2012.
