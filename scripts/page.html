@@ -140,7 +140,9 @@ function sim(L,h,a,o={}){
   gh+=p;ga+=s;M[Math.max(-5,Math.min(5,p-s))]+=1/N;W[p>s?0:p===s?1:2]++;if(p<6&&s<6)G[p][s]++;full[p+'-'+s]=(full[p+'-'+s]||0)+1}
  const fav=W.indexOf(Math.max(...W)),all=Object.entries(full).sort((m,n)=>n[1]-m[1]),top=all.find(([k])=>{const[p,s]=k.split('-').map(Number);return fav===(p>s?0:p===s?1:2)});
  return cache[key]={M,W:W.map(v=>v/N),G:G.map(g=>g.map(v=>v/N)),top:top[0].split('-').map(Number),tp:top[1]/N,mode:all[0][0],mp:all[0][1]/N,gh:gh/N,ga:ga/N}}
-const level=(L,h,a,R)=>{const m=Math.max(...R.W),b=sim(L,h,a),k=b.W.indexOf(Math.max(...b.W));return m>=D.strong&&b.W[k]>=D.strong&&R.W.indexOf(m)===k?(m>=.7&&b.W[k]>=.7?3:2):m>=.45?1:0};
+// The saved prediction: the same score, chances and confidence that are scored after the match
+const called=(L,h,a,o={})=>{const R=sim(L,h,a,o),H=L.t.indexOf(h),A=L.t.indexOf(a),f=L.f.find(f=>f[2]===H&&f[3]===A),p=f&&f[5];if(!p)return R;const g=(R.G[p[0]]||[])[p[1]];return{...R,top:p.slice(0,2),W:p.slice(2,5),sure:p[5],tp:g==null?R.tp:g}};
+const level=(L,h,a,R)=>{if(R.sure!=null)return R.sure>=.7?3:R.sure>=D.strong?2:R.sure>=.45?1:0;const m=Math.max(...R.W),b=sim(L,h,a),k=b.W.indexOf(Math.max(...b.W));return m>=D.strong&&b.W[k]>=D.strong&&R.W.indexOf(m)===k?(m>=.7&&b.W[k]>=.7?3:2):m>=.45?1:0};
 const rank=(L,t,i,s)=>1+L.t.filter(u=>s*u[i]>s*t[i]).length;
 const opts=()=>({...Object.fromEntries(SL.map(s=>[s[0],+$(s[0]).value])),nt:$('nt').checked});
 const news=(L,h,a)=>D.news[L.id+'|'+L.t.indexOf(h)+'|'+L.t.indexOf(a)];
@@ -185,7 +187,7 @@ function size(){const bank=Math.max(0,+$('bk').value||0),[E,F,C]=D.rule,O=[0,1,2
  try{localStorage.setItem('fssb',bank)}catch(e){}}
 let b0=1000;try{b0=+localStorage.getItem('fssb')||1000}catch(e){}$('bk').value=b0;$('bk').oninput=size;$('sk').oninput=size;
 function draw(){
- const L=LG(),h=team(L,st.h),a=team(L,st.a),o=opts(),nn=news(L,h,a);if(nn&&$('nw').checked)o.f=nn.f;const R=sim(L,h,a,o),nm=['home','draw','away'];
+ const L=LG(),h=team(L,st.h),a=team(L,st.a),o=opts(),nn=news(L,h,a);if(nn&&$('nw').checked)o.f=nn.f;const plain=!o.nt&&!SL.some(s=>o[s[0]])&&(!nn||$('nw').checked),R=(plain?called:sim)(L,h,a,o),nm=['home','draw','away'];
  $('fresh').textContent=`Latest result included: ${fd(D.last)}.`;
  $('n1').textContent=h[0];$('n2').textContent=a[0];$('s1').textContent=R.top[0];$('s2').textContent=R.top[1];
  $('wdl').innerHTML=R.W.map(w=>`<b style="width:${w*100}%">${w>.07?pc(w)+'%':''}</b>`).join('');
@@ -220,7 +222,7 @@ function board(){const E=euro(),t=Date.now(),G={},put=(d,x)=>(G[d]=G[d]||[]).pus
  let strong=[],right=0,done=0,html='';
  const one=({L,f,r},tag)=>{const h=L.t[f?f[2]:r[1]],a=L.t[f?f[3]:r[2]],data=`data-l="${L.id}" data-h="${L.t.indexOf(h)}" data-a="${L.t.indexOf(a)}"`,hh=hue(L,h),ha=hue(L,a)===hh?HUES[(HUES.indexOf(hh)+3)%HUES.length]:hue(L,a),cl=(t,c)=>`<span class="cl"><span class="bl" style="background:${c}" aria-hidden="true">${esc(ini(t[0]))}</span>${esc(t[0])}</span>`,card=(top,sc,under,say,hot,W)=>`<button class="gm" ${data}><span class="t">${top}</span><span class="vs">${cl(h,hh)}<span class="sc big">${sc}<small>${under}</small></span>${cl(a,ha)}</span><span class="say ${hot?'s':''}">${say}</span>${W?`<span class="odds">${W.map(w=>`<i style="flex:${w}"></i>`).join('')}</span><span class="ol"><span>Home ${pc(W[0])}%</span><span>Draw ${pc(W[1])}%</span><span>Away ${pc(W[2])}%</span></span>`:''}</button>`;
   if(r){const s=Math.sign,ok=s(r[3]-r[4])===s(r[5]-r[6]),ex=r[3]===r[5]&&r[4]===r[6];if(!tag){done++;right+=ok}return card('<span>Full time</span>'+(r[7]>=D.strong?'<em>Strong pick</em>':''),r[5]+'-'+r[6],`predicted ${r[3]}-${r[4]}`,ex?'Spot on!':ok?'Right result':'Got this one wrong',ok)}
-  const nn=news(L,h,a),R=sim(L,h,a,nn?{f:nn.f}:{}),v=level(L,h,a,R),m=R.W.indexOf(Math.max(...R.W)),ko=f[1]&&new Date(f[1]),live=ko&&t>=+ko,fin=live&&t>+ko+7.5e6,w=m===1?'a draw':esc([h,0,a][m][0]);if(v>1&&!tag)strong.push([[h,0,a][m][0],R.W[m]]);
+  const nn=news(L,h,a),R=called(L,h,a,nn?{f:nn.f}:{}),v=level(L,h,a,R),m=R.top[0]>R.top[1]?0:R.top[0]<R.top[1]?2:1,ko=f[1]&&new Date(f[1]),live=ko&&t>=+ko,fin=live&&t>+ko+7.5e6,w=m===1?'a draw':esc([h,0,a][m][0]);if(v>1&&!tag)strong.push([[h,0,a][m][0],R.W[m]]);
   return card(`<span>${ko?ko.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Time not set'}</span><em>${live?(fin?'Awaiting result':'Playing now'):(ko||new Date(f[0]+'T12:00')).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</em>`,R.top.join('-'),'predicted',['Too close to call','Leaning '+w,'Strong pick: '+w,'Very strong pick: '+w][v],v>1,R.W)};
  D.leagues.forEach(L=>{const M=X.filter(x=>x.L===L).sort((p,q)=>((p.f||[])[1]||'~')<((q.f||[])[1]||'~')?-1:1);if(M.length)html+=`<h3 class="lgn">${esc(L.name)}</h3><div class="cards">${M.map(x=>one(x)).join('')}</div>`});
  const ub=new Date(D.built),hrs=(t-ub)/36e5;$('up').textContent=`Updated ${ub.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}, ${ub.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}.${hrs>12?` That is ${Math.floor(hrs)} hours ago, so automatic updates may have stalled.`:''}`;
@@ -236,7 +238,7 @@ $('bd').onclick=e=>{const b=e.target.closest('.gm');if(!b)return;st.l=b.dataset.
 const VS=['today','match','fixtures','accuracy','stakes'];
 function view(){const v=VS.includes(location.hash.slice(1))?location.hash.slice(1):'today';document.querySelectorAll('.view').forEach(e=>e.hidden=e.dataset.v!==v);document.querySelectorAll('.top nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0);if(v==='today')board();if(v==='match'&&last)match(...last);if(v==='stakes')money();if(v==='accuracy')calib()}
 function fixtures(){const L=LG(),so=$('so').checked,lim=new Date(NOW+'T12:00');lim.setDate(lim.getDate()+30);$('rl').hidden=so;
- const X=L.f.map((f,i)=>{if(so?new Date(f[0]+'T12:00')>lim:f[4]!==$('rd').value)return null;const h=L.t[f[2]],a=L.t[f[3]],nn=news(L,h,a),R=sim(L,h,a,nn?{f:nn.f}:{});return{f,i,h,a,nn,R,v:level(L,h,a,R)}}).filter(x=>x&&(!so||x.v>1));
+ const X=L.f.map((f,i)=>{if(so?new Date(f[0]+'T12:00')>lim:f[4]!==$('rd').value)return null;const h=L.t[f[2]],a=L.t[f[3]],nn=news(L,h,a),R=called(L,h,a,nn?{f:nn.f}:{});return{f,i,h,a,nn,R,v:level(L,h,a,R)}}).filter(x=>x&&(!so||x.v>1));
  $('fn').textContent=so?'Strong picks in the next 30 days: the model gives one side at least a 60% chance to win.':'Dates come from the published season schedule, so some may have moved. Times are in your time zone. Tap a match for the full prediction.';
  $('fx').innerHTML=X.length?X.map(({f,i,h,a,nn,R,v})=>`<button data-i="${i}"><time>${when(f)}${v>1?` <span class="st">${v>2?'Very strong':'Strong'}</span>`:''}</time><span class="h">${esc(h[0])}</span><span class="s big">${R.top.join('-')}</span><span class="a">${esc(a[0])}</span><span class="m"><span class="mini">${R.W.map(w=>`<i style="width:${w*100}%"></i>`).join('')}</span><span class="pc">${R.W.map(w=>`<span>${pc(w)}%</span>`).join('')}</span></span></button>`).join(''):'<p style="padding:16px 0">No strong picks in the next 30 days.</p>'}
 let shown=12;

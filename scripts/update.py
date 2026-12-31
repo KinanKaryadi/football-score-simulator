@@ -7,7 +7,7 @@ from feats import *
 from predict import *
 now=D.datetime.now(D.timezone.utc);today=now.date();T0=today.toordinal()
 state=json.load(open('state.json')) if os.path.exists('state.json') else {}
-state={'log':state.get('log',{}),'results':state.get('results',{}),'wiki':{l:{s:v for s,v in w.items() if s==SEASON} for l,w in state.get('wiki',{}).items() if l in L}}
+state={'log':state.get('log',{}),'show':state.get('show',{}),'results':state.get('results',{}),'wiki':{l:{s:v for s,v in w.items() if s==SEASON} for l,w in state.get('wiki',{}).items() if l in L}}
 if not os.environ.get('OFFLINE'):
     fetch_files()
     try:wiki_update(state)
@@ -88,17 +88,28 @@ for l,q in L.items():
     # Rest days count for matches in the next 10 days; any other pairing is treated as equally rested
     prs=[(h,a) for h in T for a in T if h!=a];far=T0+30
     fe=np.array([z.feat(l,src[h],src[a],day(fx[h,a][0]) if (h,a) in fx and T0<=day(fx[h,a][0])<=T0+10 else far) for h,a in prs]);x,y=goals(ch,fe),goals(ca,fe)
-    P=[[0]*len(T) for _ in T]
+    P=[[0]*len(T) for _ in T];shown={}
     for (h,a),u,v in zip(prs,x,y):
         base=wdl(grids(np.array([u]),np.array([v])))[0];b=None
         if (h,a) in mk:b=blend(base,mk[h,a][0]);u,v=solve(b,u+v)
         P[id[h]][id[a]]=[round(float(u),3),round(float(v),3)]
-        # Lock each prediction before kick-off; it is never changed afterwards
-        d=fx[h,a][0] if (h,a) in fx else ''
-        ko=fx[h,a][1] if d else ''
-        if d and(now.strftime('%Y-%m-%dT%H:%MZ')<ko if ko else d>str(today)) and d<=str(today+D.timedelta(3)):
-            g=grids(np.array([u]),np.array([v]));w=wdl(g);ph,pa=pick(g,w);state['log'][f'{l}|{h}|{a}']=[now.strftime('%Y-%m-%dT%H:%MZ'),int(ph[0]),int(pa[0]),round(float(w[0].max()),3),int(b is not None)]
-            if b is not None:j,s=stake(b,mk[h,a][1]);state['log'][f'{l}|{h}|{a}']+=[j,mk[h,a][1][j],round(float(s),4)]
+        # One prediction per match: the page shows exactly what is saved and later scored.
+        # It is refreshed until kick-off and never changed afterwards.
+        if (h,a) not in fx:continue
+        d,ko=fx[h,a][:2];key=f'{l}|{h}|{a}'
+        if now.strftime('%Y-%m-%dT%H:%MZ')<ko if ko else d>str(today):
+            v0=news.get((h,a)) if b is None else None
+            if v0:u,v=u*v0['f'][0],v*v0['f'][1]
+            g=grids(np.array([u]),np.array([v]));w=wdl(g);ph,pa=pick(g,w);k=int(w[0].argmax())
+            sure=round(float(min(w[0][k],base[k]) if v0 else w[0][k]),3)
+            shown[h,a]=[int(ph[0]),int(pa[0]),*[round(float(c),3) for c in w[0]],sure]
+            if d<=str(today+D.timedelta(3)):
+                state['show'][key]=shown[h,a];state['log'][key]=[now.strftime('%Y-%m-%dT%H:%MZ'),*shown[h,a][:2],sure,int(b is not None)]
+                if b is not None:j,s=stake(b,mk[h,a][1]);state['log'][key]+=[j,mk[h,a][1][j],round(float(s),4)]
+        elif key in state['show']:shown[h,a]=state['show'][key]
+    for f in F:
+        if (T[f[2]],T[f[3]]) in shown:f.append(shown[T[f[2]],T[f[3]]])
+    state['show']={k:v for k,v in state['show'].items() if k[:len(l)+1]!=l+'|' or tuple(k.split('|')[1:]) in fx}
     rate=lambda t,j:sum(z.r[l,k,1,src[t]][j]/sd for k,sd in(('g',.2),('x',.2)))
     tt=[[short(l,t),round(rate(t,0),3),round(-rate(t,1),3),''.join('W' if p==3 else 'D' if p==1 else 'L' for p in z.pts[l,src[t]][-5:]),round(z.elo[l,src[t]]),[[d,round(e)] for d,e in z.path[l,src[t]]]] for t in T]
     H=[]
