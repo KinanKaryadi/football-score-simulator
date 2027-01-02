@@ -16,7 +16,8 @@ for q in('2425','2526'):
         if v is None or v[1:]!=(r['hg'],r['ag']) or min(v[0])<=1:continue
         m=fair(v[0]);p=blend(w[n],m);I.append(i);W.append(w[n]);M.append(m);P.append(p);V.append(solve(p,a[n]+b[n]))
 I,W,M,P,V=map(np.array,(I,W,M,P,V));G=grids(V[:,0],V[:,1]);p=wdl(G);y=res[I];l=np.array([R[i]['l'] for i in I]);c=p.max(1);ok=p.argmax(1)==y;ph,pa=pick(G,p);ex=(ph==hg[I])&(pa==ag[I]);r=lambda x:round(float(x),4)
-def f(k):s=k&(c>=STRONG);return dict(n=int(k.sum()),acc=r(ok[k].mean()),exact=r(ex[k].mean()),home=r((y[k]==0).mean()),sn=int(s.sum()),sacc=r(ok[s].mean()))
+side=np.where(p[:,0]>=p[:,2],0,2);safe=(y==side)|(y==1)  # the favourite wins or draws
+def f(k):s=k&(c>=STRONG);return dict(n=int(k.sum()),acc=r(ok[k].mean()),exact=r(ex[k].mean()),dc=r(safe[k].mean()),home=r((y[k]==0).mean()),sn=int(s.sum()),sacc=r(ok[s].mean()))
 o=dict(all=f(c>0),**{q:f(l==q) for q in('de','en','es')});o['bands']=[[a,z,int(((c>=a)&(c<z)).sum()),r(ok[(c>=a)&(c<z)].mean())] for a,z in((0,.45),(.45,.6),(.6,.7),(.7,1.01))]
 o['stats']=r((W.argmax(1)==y).mean());o['odds']=r((M.argmax(1)==y).mean())
 json.dump(o,open('backtest.json','w'));print(json.dumps(o))
