@@ -16,8 +16,11 @@ Tested on 2,131 matches from 2024/25 and 2025/26, after fixing the recipe on ear
 | Very strong (70% or more) | 13% | 80% |
 | All strong picks (60% or more) | 27% | 71% |
 | Every match | 100% | 53% |
+| Safer call: the favourite wins or draws | 100% | 78% |
 
 Exact score: 11%. On every match, bookmakers' odds alone got 53%, the statistics model alone 52%, and always picking the home team 43%.
+
+In January 2027 eight other designs were compared on 2019/20 to 2023/24 (logistic models on result, handicap and goal-total odds, boosted trees, a forest, and their average). None was more accurate than the current blend. Calling a draw whenever its chance passed a threshold made results worse at every threshold.
 
 ## Practice staking
 
